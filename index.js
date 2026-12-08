@@ -343,7 +343,14 @@ async function startXeonBotInc() {
             version,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: !pairingCode,
-            browser: ["Ubuntu", "Chrome", "20.0.04"],
+            // View-once fix: WhatsApp only fans out view-once media to Android
+            // companions. As a desktop Chrome companion the bot only receives
+            // a stub (view_once_unavailable) with no mediaKey and no url, so
+            // .vv/.vv2 can never download it. Connect as Android instead.
+            // Upstream Baileys 7.0.0-rc13 has no Browsers.android(), so use
+            // the array directly. platformType comes from element [1], which
+            // must be 'Android'. Same array the Android forks use.
+            browser: ['Chrome', 'Android', '15'],
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
