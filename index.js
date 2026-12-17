@@ -401,7 +401,15 @@ async function startXeonBotInc() {
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
         try {
-            for (const m of chatUpdate.messages) viewOnce.cacheViewOnce(m) // download view-once media on arrival, before the key is gone
+            for (const m of chatUpdate.messages) {
+                viewOnce.cacheViewOnce(m) // download view-once media on arrival, before the key is gone
+                // Stub (no mediaKey): Baileys excludes view_once fanout from
+                // auto placeholder resend, so request it ourselves. The PDO
+                // response re-emits upsert with full content -> cache above.
+                if (m.key?.isViewOnce || (viewOnce.hasViewOnceMarker(m.message) && !viewOnce.hasMediaKey(viewOnce.unwrapViewOnce(m.message).actualMsg?.[viewOnce.unwrapViewOnce(m.message).mtype]))) {
+                    viewOnce.requestStubResend(XeonBotInc, m.key, { key: m.key, messageTimestamp: m.messageTimestamp, pushName: m.pushName })
+                }
+            }
             const mek = chatUpdate.messages[0]
             if (!mek.message) return
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message

@@ -1,4 +1,4 @@
-const { unwrapViewOnce, logNoKey, NO_KEY_TEXT, getViewOnceMedia } = require('../../lib/viewOnce');
+const { unwrapViewOnce, logNoKey, NO_KEY_TEXT, getViewOnceMedia, requestStubResend, waitForCached } = require('../../lib/viewOnce');
 const store = require('../../lib/lightweight_store');
 
 function getQuotedContext(message) {
@@ -37,7 +37,12 @@ async function resolveViewOnce(sock, chatId, message, cmd) {
     }
 
     const { actualMsg, mtype } = unwrapViewOnce(ctx.quotedMessage);
-    const got = await getViewOnceMedia(ctx, actualMsg, mtype, chatId);
+    let got = await getViewOnceMedia(ctx, actualMsg, mtype, chatId);
+    if (!got) {
+        // Stub: ask our phone to resend the full message (PDO), wait, retry.
+        await requestStubResend(sock, { remoteJid: chatId, fromMe: false, id: ctx.stanzaId, participant: ctx.participant });
+        got = await waitForCached(ctx.stanzaId, 15000) || await getViewOnceMedia(ctx, actualMsg, mtype, chatId);
+    }
     if (!got && !mtype) return fail('❌ Unsupported view-once message type.');
     if (!got) {
         logNoKey(cmd, message, ctx, actualMsg[mtype]);
