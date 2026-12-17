@@ -35,6 +35,7 @@ const {
     proto,
     jidNormalizedUser,
     makeCacheableSignalKeyStore,
+    Browsers,
     delay
 } = require("@whiskeysockets/baileys")
 const NodeCache = require("node-cache")
@@ -344,21 +345,12 @@ async function startXeonBotInc() {
             version,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: !pairingCode,
-            // View-once identity: Android tuple ALWAYS, including fresh
-            // pairing. Baileys sends browser[1] to WhatsApp only at
-            // registration (generateRegistrationNode DeviceProps
-            // platformType = getPlatformType(browser[1])) and in the
-            // pairing-code stanza; the login node carries no DeviceProps,
-            // so switching identity after creds exist cannot change the
-            // registered platform. Pairing as Ubuntu/Chrome registered
-            // this session as CHROME (1) and WhatsApp withheld view-once
-            // media (stub, no mediaKey) even after the tuple switched.
-            // 'ANDROID_PHONE' is the real DeviceProps enum (16); plain
-            // 'Android' is not, and getPlatformType() falls back to
-            // CHROME for it. Baileys rc9/rc13 have no Browsers.android().
-            // A session registered as web stays web: relink fresh after
-            // this change so registration itself claims ANDROID_PHONE.
-            browser: ['Android', 'ANDROID_PHONE', '15'],
+            // Match Knightbot-MD exactly (proven .vv on this account):
+            // Baileys ^v7.0.0-rc.9 resolves to latest stable 7.2.x, where
+            // Browsers.android('13') exists; our old pin 7.0.0-rc13 was a
+            // prerelease with no Browsers.android and different fanout
+            // handling. Pair as web, then Android identity after creds.
+            browser: state.creds.me ? Browsers.android('13') : ["Ubuntu", "Chrome", "20.0.04"],
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
