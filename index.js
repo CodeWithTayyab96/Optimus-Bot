@@ -344,13 +344,16 @@ async function startXeonBotInc() {
             version,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: !pairingCode,
-            // View-once fix (upstream Knightbot-MD 2c515ae): WhatsApp only
-            // delivers view-once media to Android identities; a web identity
-            // gets a stub with no mediaKey. Pair as web, then switch to
-            // Android once creds exist. Baileys 7.0.0-rc13 has no
-            // Browsers.android(), so use the array directly: platformType
-            // comes from element [1], which must be 'Android'.
-            browser: state.creds.me ? ['Chrome', 'Android', '15'] : ['Ubuntu', 'Chrome', '20.0.04'],
+            // View-once identity (upstream Knightbot-MD 2c515ae intent):
+            // pair as web, then present as Android once creds exist.
+            // Baileys has no Browsers.android() in rc9 or rc13 (upstream's
+            // call would throw), and plain 'Android' is not a DeviceProps
+            // PlatformType, so getPlatformType() silently fell back to
+            // CHROME. 'ANDROID_PHONE' is the real enum (16). Note the
+            // tuple only reaches WhatsApp at pairing registration and in
+            // the pairing-code stanza, so an existing session keeps the
+            // platform it registered with until a fresh relink.
+            browser: state.creds.me ? ['Android', 'ANDROID_PHONE', '15'] : ['Ubuntu', 'Chrome', '20.0.04'],
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
