@@ -1,35 +1,11 @@
-/**
- * .dlstatus — download-source health check (owner-only).
- *
- * Runs the shared probes from lib/dlHealth (the same ones the background
- * monitor uses) and reports ALIVE / DEAD, the PO token provider supervisor,
- * and the proxy pool. Owner-only because it makes live calls.
- */
 const style = require('../../lib/messageStyle');
-const settings = require('../../settings');
-const dlHealth = require('../../lib/dlHealth');
-const proxyPool = require('../../lib/proxyPool');
-const potSupervisor = require('../../lib/potSupervisor');
-const ytdlp = require('../../lib/ytdlp');
-
-/** Hide proxy credentials when displaying them. */
-function maskProxy(u) {
-    if (!u) return null;
-    try {
-        const url = new URL(u);
-        if (url.username) url.username = url.username.slice(0, 2) + '••';
-        if (url.password) url.password = '••••';
-        return url.toString();
-    } catch {
-        return u;
-    }
-}
+const api = require('../../lib/tayyabApi');
 
 module.exports = {
     name: 'dlstatus',
-    aliases: ['downloadstatus', 'dlhealth'],
+    aliases: [],
     category: 'owner',
-    description: 'Check which download sources are alive',
+    description: 'Download API health',
     usage: '.dlstatus',
     ownerOnly: true,
     modOnly: false,
@@ -38,111 +14,10 @@ module.exports = {
     adminOnly: false,
     botAdminNeeded: false,
     async execute(sock, message, args, extra) {
-        // ── .dlstatus monitor [on|off] ──────────────────────────────────
-        // The background monitor is debounced, but "quieter" is not "silent".
-        // This is the switch for an owner who wants no alerts at all.
-        const sub = (args[0] || '').trim().toLowerCase();
-        if (sub === 'monitor' || sub === 'alerts') {
-            const mode = (args[1] || '').trim().toLowerCase();
-            const st = dlHealth.status();
-
-            if (!mode) {
-                return extra.reply(style.card('ALERTS.SYS', [
-                    ...style.entries([
-                        ['Alerts', style.state(st.alerts)],
-                        ['Monitor', st.running ? `RUNNING (${Math.round(st.intervalMs / 60000)} MIN)` : 'STOPPED'],
-                        ['Fail rule', `${st.thresholds.fail} CONSECUTIVE FAILURES`],
-                        ['Recover', `${st.thresholds.recover} CONSECUTIVE PASSES`],
-                        ['Cooldown', `${Math.round(st.thresholds.cooldownMs / 3600000)}H`],
-                        ['Daily cap', String(st.thresholds.maxPerDay)],
-                    ]),
-                    '',
-                    style.tag('info', `DISABLE: ${extra.prefix}dlstatus monitor off`),
-                    style.tag('info', `ENABLE:  ${extra.prefix}dlstatus monitor on`),
-                ]));
-            }
-            if (mode !== 'on' && mode !== 'off') {
-                return extra.reply(style.invalidInput(
-                    'Use on or off.', `${extra.prefix}dlstatus monitor off`, { box: false }
-                ));
-            }
-            dlHealth.setAlerts(mode === 'on');
-            if (mode === 'on') dlHealth.init(sock);
-            return extra.reply(style.success(mode === 'on'
-                ? 'Download alerts ENABLED. Only sustained failures are reported.'
-                : 'Download alerts DISABLED and the monitor stopped. .dlstatus still works on demand.'));
-        }
-
-        await sock.sendMessage(extra.chatId, { react: { text: '🩺', key: message.key } });
-
-        const results = await dlHealth.runProbes();
-        const alive = results.filter(r => r.ok).length;
-        const lines = results.map(r => `${style.tag(r.ok ? 'success' : 'error', r.name)}\n  ${r.detail}`);
-        lines.push('', `Sources alive: ${alive}/${results.length}`);
-
-        // Say what the background monitor will do with these results, so an
-        // owner who has not seen an alert knows whether that is by design.
-        const mon = dlHealth.status();
-        lines.push(
-            mon.alerts
-                ? `🔔 Alerts: ON · needs ${mon.thresholds.fail} consecutive failures · repeats muted ${Math.round(mon.thresholds.cooldownMs / 3600000)}h`
-                : `🔕 Alerts: OFF — nothing is sent. Re-enable with ${extra.prefix}dlstatus monitor on`
-        );
-
-        // Shown FIRST: the operator needs to confirm the panel is running the
-        // pushed code before trusting any of the probes below.
-        lines.unshift(`🤖 Optimus Bot v${settings.version} · commit ${settings.gitCommit || 'unknown'}`);
-
-        // PO token provider supervisor
-        const sup = potSupervisor.status();
-        if (!sup.installed) {
-            lines.push(`🛡️ PO provider: ⚠️ NOT INSTALLED (expected at ${sup.dir}/build/main.js) — YouTube uses slow fallback`);
-        } else if (sup.running) {
-            lines.push(`🛡️ PO provider supervisor: ✅ running (pid ${sup.pid}, port ${sup.port})${sup.restarts ? ` · ${sup.restarts} restart(s)` : ''}`);
-        } else {
-            lines.push(`🛡️ PO provider supervisor: ❌ stopped (installed but not running)${sup.restarts ? ` · ${sup.restarts} restart(s)` : ''}`);
-        }
-
-        // Proxy pool
-        const pool = proxyPool.status();
-        if (!pool.length) {
-            lines.push('🌐 Proxy: none configured — direct connection');
-        } else {
-            const healthy = pool.filter(p => p.healthy).length;
-            lines.push(`🌐 Proxy pool: ${healthy}/${pool.length} healthy · last used: ${maskProxy(proxyPool.getLastUsed()) || 'direct'}`);
-            for (const p of pool.slice(0, 5)) lines.push(`   ${p.healthy ? '✅' : '⚠️'} ${maskProxy(p.url)}`);
-        }
-
-        // yt-dlp runtime diagnosis. Owner-only, so paths are safe to show here;
-        // this is what distinguishes "missing" from "present but won't run".
-        try {
-            const d = await ytdlp.diagnose();
-            lines.push('', '🔧 yt-dlp runtime');
-            lines.push(`   binary: ${d.bin}`);
-            lines.push(
-                d.exists
-                    ? `   ✅ file exists (${(d.sizeBytes / 1048576).toFixed(1)} MB)`
-                    : '   ❌ file MISSING'
-            );
-            if (d.exists) lines.push(`   ${d.executable ? '✅ execute bit set' : '❌ execute bit NOT set'}`);
-            lines.push(`   host: ${d.platform}${d.libc !== 'n/a' ? ` · ${d.libc}` : ''}`);
-            lines.push(`   TMPDIR: ${d.tmpdir}${d.tmpdirOverridden ? ' (project-local)' : ' (system default)'}`);
-            lines.push(`   cookies: ${d.cookies ? '✅ configured' : '— not configured'}`);
-            lines.push(d.ok ? `   ✅ runs: v${d.version}` : `   ❌ will not run: ${d.error}`);
-            if (!d.ok && d.stderr) {
-                const last = d.stderr.split('\n').filter(Boolean).pop() || '';
-                if (last) lines.push(`   stderr: ${last.slice(0, 140)}`);
-            }
-        } catch (e) {
-            lines.push('', `🔧 yt-dlp diagnosis unavailable: ${e.message}`);
-        }
-
-        lines.push('ℹ️ Dead sources fail fast; the affected command shows an honest error.');
-
-        await extra.reply(style.card('DOWNLOAD_STATUS.SYS', [
-            style.quote('SOURCE SCAN'),
-            '',
-            ...lines.flatMap((l) => [l, '']),
-        ].slice(0, -1)));
+        const res = await api.ping();
+        const text = res.ok
+            ? `Download API OK (${res.ms} ms) - ${api.BASE}`
+            : `Download API problem: ${res.error} (${res.ms} ms) - ${api.BASE}`;
+        await sock.sendMessage(extra.chatId, { text: res.ok ? style.success(text) : style.error(text) }, { quoted: message });
     },
 };

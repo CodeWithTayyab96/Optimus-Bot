@@ -53,9 +53,7 @@ const viewOnce = require('./lib/viewOnce')
 // Import productivity scheduler
 const scheduler = require('./lib/productivity/scheduler')
 // Supervise the bgutil PO token provider (required for YouTube downloads)
-const potSupervisor = require('./lib/potSupervisor')
 // Download-source health monitor (alerts the owner when a source dies)
-const dlHealth = require('./lib/dlHealth')
 // Outbound notification governor — keeps progress/completion chatter from
 // turning the account into a spam signal. See lib/notify.js.
 const notify = require('./lib/notify')
@@ -277,8 +275,6 @@ async function handleConnected(sock) {
     scheduler.init(sock)
 
     // Keep the PO token provider alive + start download health monitoring
-    potSupervisor.startSupervisor()
-    dlHealth.init(sock)
 
     // Re-arm pending group open/close reverts so they survive a restart
     try {
@@ -645,38 +641,7 @@ async function startXeonBotInc() {
 }
 
 
-/**
- * Start the bot, optionally bringing up the free WARP tunnel first (WARP=1).
- *
- * WARP is owned HERE — not in bootstrap.js — so it works no matter how the bot
- * is launched: `npm start` (node index.js), the panel's start command, or
- * bootstrap.js (which only spawns this process). The tunnel is a local SOCKS5
- * proxy; if it fails the bot still starts and YouTube may just stay blocked.
- */
-async function startWithWarp() {
-    if (process.env.WARP === '1') {
-        try {
-            const warp = require('./lib/warpProxy');
-            const url = await warp.start((m) => console.log(m));
-            if (!process.env.PROXIES) {
-                process.env.PROXIES = url;
-                console.log(`[warp] WARP tunnel ready — PROXIES=${url}`);
-            } else {
-                console.log('[warp] PROXIES is already set, so WARP will not be used.');
-            }
-        } catch (err) {
-            console.warn(`[warp] could not start the WARP tunnel: ${err.message}`);
-            console.warn('[warp] the bot will start without it — YouTube may stay blocked.');
-        }
-    }
-    // First attempt. Every later one is scheduled by the supervisor.
-    startXeonBotInc().catch((error) => {
-        console.error('Fatal error:', error);
-        process.exit(1);
-    });
-}
-
-startWithWarp().catch((error) => {
+startXeonBotInc().catch((error) => {
     console.error('Fatal error:', error);
     process.exit(1);
 });
@@ -693,8 +658,6 @@ process.on('unhandledRejection', (err) => {
 function shutdown() {
     try { supervisor.stop() } catch { /* ignore */ }
     try { scheduler.shutdown() } catch { /* ignore */ }
-    try { dlHealth.stop() } catch { /* ignore */ }
-    try { potSupervisor.stop() } catch { /* ignore */ }
     process.exit(0)
 }
 process.on('SIGTERM', shutdown)

@@ -5,7 +5,7 @@ const style = require('../../lib/messageStyle');
  *
  * Thin router: it detects the platform from the URL and calls the SAME module
  * the platform-specific command uses, so there is no duplicated download logic
- * and every fix (PO token, proxy pool, fallbacks) applies automatically.
+ * and the tayyab-bot-api wiring applies automatically.
  */
 const ROUTES = [
     { test: /(?:youtube\.com|youtu\.be)\//i, file: 'song', pretty: 'YouTube → .song (audio)' },

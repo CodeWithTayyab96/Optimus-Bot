@@ -121,8 +121,8 @@ npm install
 ```
 
 Or skip the manual install and let the bot bootstrap itself. `bootstrap.js` installs
-everything the bot needs — npm dependencies, the PO token provider (clone + build), and
-yt-dlp plus its plugin — and only then starts the bot:
+the npm dependencies and only then starts the bot. Downloads run through
+tayyab-bot-api, set TAYYAB_API_KEY in the environment:
 
 ```bash
 node bootstrap.js                # install anything missing, then start
@@ -131,8 +131,7 @@ node bootstrap.js --check        # report what would happen, change nothing
 ```
 
 **On a host or panel, use `node bootstrap.js` (or `npm start`) as the startup command.**
-If the startup command is `node index.js`, none of this runs and the extras are never
-installed. Every step is idempotent and cheap once things are present, so it is safe to
+If the startup command is `node index.js`, dependency checks are skipped. Every step is idempotent and cheap once things are present, so it is safe to
 leave in place permanently.
 
 ### Configuration

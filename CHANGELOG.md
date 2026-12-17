@@ -4,6 +4,12 @@ All notable changes to Optimus Bot are documented here.
 
 ## [Unreleased]
 
+### Downloads moved to tayyab-bot-api
+
+Removed the local download machinery (binary installer, PO token provider,
+proxy pool, health probes, third-party downloader clients). Download
+commands now call tayyab-bot-api with TAYYAB_API_KEY from the environment.
+
 ### 🎨 Message redesign — the "icon rail" card
 
 Every card the bot sends is now a framed box instead of a flat heading + rule:

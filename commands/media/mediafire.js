@@ -1,5 +1,5 @@
 const style = require('../../lib/messageStyle');
-const proxyPool = require('../../lib/proxyPool');
+const axios = require('axios');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
@@ -71,7 +71,7 @@ module.exports = {
             await sock.sendMessage(extra.chatId, { react: { text: '📥', key: message.key } });
 
             // Scrape the file page directly — no third-party API.
-            const res = await proxyPool.get(url, {
+            const res = await axios.get(url, {
                 timeout: 30000,
                 maxRedirects: 5,
                 headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,*/*' },
