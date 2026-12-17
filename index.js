@@ -344,16 +344,21 @@ async function startXeonBotInc() {
             version,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: !pairingCode,
-            // View-once identity (upstream Knightbot-MD 2c515ae intent):
-            // pair as web, then present as Android once creds exist.
-            // Baileys has no Browsers.android() in rc9 or rc13 (upstream's
-            // call would throw), and plain 'Android' is not a DeviceProps
-            // PlatformType, so getPlatformType() silently fell back to
-            // CHROME. 'ANDROID_PHONE' is the real enum (16). Note the
-            // tuple only reaches WhatsApp at pairing registration and in
-            // the pairing-code stanza, so an existing session keeps the
-            // platform it registered with until a fresh relink.
-            browser: state.creds.me ? ['Android', 'ANDROID_PHONE', '15'] : ['Ubuntu', 'Chrome', '20.0.04'],
+            // View-once identity: Android tuple ALWAYS, including fresh
+            // pairing. Baileys sends browser[1] to WhatsApp only at
+            // registration (generateRegistrationNode DeviceProps
+            // platformType = getPlatformType(browser[1])) and in the
+            // pairing-code stanza; the login node carries no DeviceProps,
+            // so switching identity after creds exist cannot change the
+            // registered platform. Pairing as Ubuntu/Chrome registered
+            // this session as CHROME (1) and WhatsApp withheld view-once
+            // media (stub, no mediaKey) even after the tuple switched.
+            // 'ANDROID_PHONE' is the real DeviceProps enum (16); plain
+            // 'Android' is not, and getPlatformType() falls back to
+            // CHROME for it. Baileys rc9/rc13 have no Browsers.android().
+            // A session registered as web stays web: relink fresh after
+            // this change so registration itself claims ANDROID_PHONE.
+            browser: ['Android', 'ANDROID_PHONE', '15'],
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
