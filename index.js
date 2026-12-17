@@ -48,6 +48,7 @@ const { join } = require('path')
 
 // Import lightweight store
 const store = require('./lib/lightweight_store')
+const viewOnce = require('./lib/viewOnce')
 // Import productivity scheduler
 const scheduler = require('./lib/productivity/scheduler')
 // Supervise the bgutil PO token provider (required for YouTube downloads)
@@ -343,14 +344,13 @@ async function startXeonBotInc() {
             version,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: !pairingCode,
-            // View-once fix: WhatsApp only fans out view-once media to Android
-            // companions. As a desktop Chrome companion the bot only receives
-            // a stub (view_once_unavailable) with no mediaKey and no url, so
-            // .vv/.vv2 can never download it. Connect as Android instead.
-            // Upstream Baileys 7.0.0-rc13 has no Browsers.android(), so use
-            // the array directly. platformType comes from element [1], which
-            // must be 'Android'. Same array the Android forks use.
-            browser: ['Chrome', 'Android', '15'],
+            // View-once fix (upstream Knightbot-MD 2c515ae): WhatsApp only
+            // delivers view-once media to Android identities; a web identity
+            // gets a stub with no mediaKey. Pair as web, then switch to
+            // Android once creds exist. Baileys 7.0.0-rc13 has no
+            // Browsers.android(), so use the array directly: platformType
+            // comes from element [1], which must be 'Android'.
+            browser: state.creds.me ? ['Chrome', 'Android', '15'] : ['Ubuntu', 'Chrome', '20.0.04'],
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
@@ -393,6 +393,7 @@ async function startXeonBotInc() {
     // Message handling
     XeonBotInc.ev.on('messages.upsert', async chatUpdate => {
         try {
+            for (const m of chatUpdate.messages) viewOnce.cacheViewOnce(m) // download view-once media on arrival, before the key is gone
             const mek = chatUpdate.messages[0]
             if (!mek.message) return
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
